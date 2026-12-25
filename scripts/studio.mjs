@@ -2,6 +2,7 @@
 // 打开指定项目的 Remotion Studio；不传参数时打开工作区总览入口。
 // 用法: node scripts/studio.mjs [project-or-composition]
 import path from 'node:path';
+import fs from 'node:fs';
 import {spawn} from 'node:child_process';
 import {ROOT} from './lib/cli.mjs';
 import {discoverWorkspaceProjects, findProjectForComposition, resolveProjectEntryPath} from './lib/project-meta.mjs';
@@ -22,9 +23,13 @@ if (arg) {
 }
 
 const entry = path.relative(ROOT, resolveProjectEntryPath(ROOT, project)).split(path.sep).join('/');
-const remotion = path.join(ROOT, 'node_modules', '.bin', 'remotion');
+const remotionCli = path.join(ROOT, 'node_modules', '@remotion', 'cli', 'remotion-cli.js');
+if (!fs.existsSync(remotionCli)) {
+  console.error(`找不到 Remotion CLI: ${remotionCli}`);
+  process.exit(1);
+}
 console.log(`打开 Remotion Studio: ${entry}`);
-const child = spawn(remotion, ['studio', entry], {cwd: ROOT, stdio: 'inherit'});
+const child = spawn(process.execPath, [remotionCli, 'studio', entry], {cwd: ROOT, stdio: 'inherit'});
 child.once('error', (error) => {
   console.error(`无法启动 Remotion Studio: ${error.message}`);
   process.exit(1);

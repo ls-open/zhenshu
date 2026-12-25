@@ -38,12 +38,29 @@ export function parseArgs(argv, valueOpts = [], flagOpts = []) {
   return {values, flags, positional};
 }
 
-/** 优先用项目里的 Remotion 合成器二进制，找不到就退回 PATH 里的 ffmpeg/ffprobe（如系统已装）。 */
-export function findBin(name) {
-  const dir = path.join(ROOT, 'node_modules', '@remotion', 'compositor-linux-x64-gnu');
-  const local = path.join(dir, name);
-  if (fs.existsSync(local)) {
-    return {cmd: local, env: {...process.env, LD_LIBRARY_PATH: `${dir}:${process.env.LD_LIBRARY_PATH ?? ''}`}};
+/** 优先用 npm 为当前平台安装的 Remotion 合成器，找不到再退回 PATH 里的 ffmpeg/ffprobe。 */
+export function findBin(name, {root = ROOT, platform = process.platform, fsImpl = fs, env = process.env} = {}) {
+  const scope = path.join(root, 'node_modules', '@remotion');
+  try {
+    const executable = platform === 'win32' ? `${name}.exe` : name;
+    const packages = fsImpl.readdirSync(scope, {withFileTypes: true})
+      .filter((entry) => entry.isDirectory() && entry.name.startsWith('compositor-'))
+      .map((entry) => entry.name)
+      .sort();
+    for (const packageName of packages) {
+      const dir = path.join(scope, packageName);
+      const local = path.join(dir, executable);
+      if (!fsImpl.existsSync(local)) continue;
+      const localEnv = {...env};
+      if (platform === 'linux') {
+        localEnv.LD_LIBRARY_PATH = [dir, env.LD_LIBRARY_PATH].filter(Boolean).join(path.delimiter);
+      } else if (platform === 'darwin') {
+        localEnv.DYLD_LIBRARY_PATH = [dir, env.DYLD_LIBRARY_PATH].filter(Boolean).join(path.delimiter);
+      }
+      return {cmd: local, env: localEnv};
+    }
+  } catch {
+    // 依赖目录或平台包不可用时，退回系统 PATH。
   }
-  return {cmd: name, env: {...process.env}};
+  return {cmd: name, env: {...env}};
 }

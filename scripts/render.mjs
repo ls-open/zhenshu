@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // 一键渲染：预检 → 空间检查 → remotion render → 响度归一 → out/<中文名>.mp4。
-// 用法: node scripts/render.mjs <composition-id> [out.mp4] [--profile=draft|delivery|quality] [--concurrency=N|auto，默认auto] [--gl=angle|swangle|egl|angle-egl|swiftshader|vulkan] [--no-master] [--hq]
+// 用法: node scripts/render.mjs <composition-id> [out.mp4] [--profile=draft|delivery|quality] [--concurrency=N|auto，默认auto] [--gl=angle|swangle|egl|angle-egl|swiftshader|vulkan] [--browser-executable=/path/to/chrome] [--no-master] [--hq]
 // 内存监控默认按总内存自适应；可用 RENDER_SOFT_MEM_MB / RENDER_HARD_MEM_MB / RENDER_WATCH_INTERVAL_MS 覆盖。
 // 每次渲染结果追加到 out/render-history.jsonl。
 // 项目输出名来自 videos/<slug>/project.json。
@@ -32,12 +32,12 @@ import {
 import {discoverWorkspaceProjects, findProjectForComposition, resolveProjectEntryPath, resolveRenderTargets} from './lib/project-meta.mjs';
 import {fingerprintProjectInputs} from './lib/project-status.mjs';
 
-const USAGE = '用法: node scripts/render.mjs <composition-id> [out.mp4] [--profile=draft|delivery|quality] [--concurrency=N|auto，默认auto] [--gl=angle|swangle|egl|angle-egl|swiftshader|vulkan] [--no-master] [--hq]';
+const USAGE = '用法: node scripts/render.mjs <composition-id> [out.mp4] [--profile=draft|delivery|quality] [--concurrency=N|auto，默认auto] [--gl=angle|swangle|egl|angle-egl|swiftshader|vulkan] [--browser-executable=/path/to/chrome] [--no-master] [--hq]';
 const VALID_GL_RENDERERS = new Set(['angle', 'swangle', 'egl', 'angle-egl', 'swiftshader', 'vulkan']);
 
 let args;
 try {
-  args = parseArgs(process.argv.slice(2), ['profile', 'concurrency', 'gl'], ['no-master', 'hq']);
+  args = parseArgs(process.argv.slice(2), ['profile', 'concurrency', 'gl', 'browser-executable'], ['no-master', 'hq']);
 } catch (e) {
   console.error(`${e.message}\n${USAGE}`);
   process.exit(1);
@@ -340,12 +340,14 @@ try {
   // 暂存文件名必须与最终成片名隔离，slug 与 title 相同时也可能同名。
   const renderTarget = stageDir ? path.join(stageDir, 'render-' + path.basename(id) + '.mp4') : raw;
   const masterTarget = stageDir ? path.join(stageDir, 'master-' + path.basename(final)) : raw;
-  const remotion = path.join(ROOT, 'node_modules', '.bin', 'remotion');
+  const remotionCli = path.join(ROOT, 'node_modules', '@remotion', 'cli', 'remotion-cli.js');
+  if (!fs.existsSync(remotionCli)) throw new Error(`找不到 Remotion CLI: ${remotionCli}`);
   console.log(`渲染档位: ${profile.profile} | 并发: ${concurrency}${autoConcurrency ? ' (adaptive)' : ' (explicit)'}`);
   console.log(`并发调度: 获得 ${concurrency}/${renderReservation.capacity} 个槽位，此前已占用 ${renderReservation.occupiedBefore} 个`);
   if (args.values.gl) console.log(`OpenGL 渲染器: ${args.values.gl}`);
 
-  const remotionResult = await runWatchedRemotion(remotion, [
+  const remotionResult = await runWatchedRemotion(process.execPath, [
+    remotionCli,
     'render',
     entryRelative,
     id,
@@ -353,6 +355,7 @@ try {
     `--concurrency=${concurrency}`,
     '--log=error',
     ...(args.values.gl ? [`--gl=${args.values.gl}`] : []),
+    ...(args.values['browser-executable'] ? [`--browser-executable=${args.values['browser-executable']}`] : []),
     ...renderProfileToArgs(profile),
   ], memoryPolicy);
   renderMonitorSnapshot = remotionResult.watchdog;

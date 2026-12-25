@@ -21,10 +21,12 @@
 ## 环境
 
 - Node.js 24 或更新版本。
-- macOS 安装完整版 ffmpeg，运行 `brew install ffmpeg`。音频母带直接调用系统 ffmpeg。
-- 重新生成免费 Edge 兜底旁白时安装 Python 依赖，即 `python3 -m pip install -r requirements.txt`，合成过程需要联网。
+- 媒体工具优先使用 `npm ci` 安装的 Remotion 平台合成器，其中已包含 ffmpeg 与 ffprobe。需要回退到系统工具时，macOS 可运行 `brew install ffmpeg`，Windows 可运行 `winget install --id Gyan.FFmpeg -e`，Ubuntu 或 Debian 可运行 `sudo apt install ffmpeg`。
+- 重新生成免费 Edge 兜底旁白时需要 Python 与 `requirements.txt`。macOS 或 Linux 可用 `python3 -m venv .venv && source .venv/bin/activate`，Windows 可用 `py -3 -m venv .venv` 后执行 `.venv\\Scripts\\Activate.ps1`，再运行 `python -m pip install -r requirements.txt`。代理会依次尝试 `python3`、`python`，Windows 还会尝试 `py -3`；也可用 `ZHENSHU_PYTHON` 指定解释器。
 - 豆包语音走官方 HTTPS API，不需要额外 SDK。复制 [.env.example](.env.example) 为 `.env` 或 `.env.local`，建议设置 `chmod 600 .env`，再填入 `VOLCENGINE_SPEECH_API_KEY`。也可以直接设置同名环境变量。`.env` 与 `.env.local` 均被 Git 忽略。
-- 字体使用 Noto Sans CJK SC、Noto Serif CJK SC 与 DejaVu Sans Mono。macOS 可运行 `brew install --cask font-noto-sans-cjk-sc font-noto-serif-cjk-sc font-dejavu`。
+- 字体使用 Noto Sans CJK SC、Noto Serif CJK SC 与 DejaVu Sans Mono。macOS 可运行 `brew install --cask font-noto-sans-cjk-sc font-noto-serif-cjk-sc font-dejavu`，Ubuntu 或 Debian 可运行 `sudo apt install fonts-noto-cjk fonts-dejavu-core`。Windows 请安装对应字体并保持上述字体名可用。
+
+macOS、Linux 与 Windows 的脚本入口使用 Node.js 跨平台写法。CI 在三个系统上运行类型检查、单元测试和空项目预检。视频渲染与浏览器下载仍受各平台硬件、网络和字体环境影响，正式发布前应在目标系统完成一次实际出片。Windows 当前不支持按内存硬阈值终止 Remotion 进程组，低内存时会跳过强制终止保护。
 
 ## 快速开始
 
@@ -46,7 +48,7 @@ npm run render -- my-topic
 
 新作品可使用 `my-topic` 一类的独立目录名。`narration-explainer` 从旁白时间线开始，`three-model` 提供页面内固定机位三维起点。创建后按 `project.json`、`script.json` 和场景文件完成内容。
 
-旁白模板生成后先运行 `npm run tts -- <slug>`。它会生成 `durations.json` 和台词时长，`timeline.ts`、`npm run typecheck` 与项目预检随后才能读取完整的旁白时间线。首次实际渲染还可能下载 Remotion 所需的浏览器运行时，应预留下载时间和网络。
+旁白模板生成后先运行 `npm run tts -- <slug>`。它会生成 `durations.json` 和台词时长，`timeline.ts`、`npm run typecheck` 与项目预检随后才能读取完整的旁白时间线。首次实际渲染还会下载约 147 MB 的 Chrome Headless Shell，应预留下载时间和网络。如果普通网页正常而下载停在十几 MB，重点检查代理或分流规则是否影响 `remotion.media`。也可先用 `npx remotion browser ensure` 完成浏览器安装，或给渲染命令增加 `--browser-executable=/path/to/chrome` 使用已经安装的 Chrome。
 
 `npm run check` 不传参数时检查当前工作区中所有带 `project.json` 的项目。没有作品时可以通过并报告 0 个项目。
 
