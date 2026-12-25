@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import path from 'node:path';
 import {
   buildVolcengineBody,
   normalizeVolcengine,
@@ -82,12 +83,16 @@ test('Volcengine: 密钥优先读环境变量，其次仓库内 .env.local / .en
   assert.equal(parsed[VOLCENGINE_API_KEY_ENV], 'abc-123');
   assert.equal(parsed.OTHER, 'x=y');
   assert.equal(resolveVolcengineApiKey({env: {[VOLCENGINE_API_KEY_ENV]: 'from-env'}, fsImpl: {existsSync: () => { throw new Error('should not read file'); }}}), 'from-env');
-  const files = {'/repo/.env.local': 'VOLCENGINE_SPEECH_API_KEY=from-local\n', '/repo/.env': 'VOLCENGINE_SPEECH_API_KEY=from-dotenv\n', '/repo/custom.env': 'VOLCENGINE_SPEECH_API_KEY=from-custom\n'};
+  const root = path.resolve('repo');
+  const localPath = path.join(root, '.env.local');
+  const dotenvPath = path.join(root, '.env');
+  const customPath = path.resolve(root, 'custom.env');
+  const files = {[localPath]: 'VOLCENGINE_SPEECH_API_KEY=from-local\n', [dotenvPath]: 'VOLCENGINE_SPEECH_API_KEY=from-dotenv\n', [customPath]: 'VOLCENGINE_SPEECH_API_KEY=from-custom\n'};
   const fakeFs = {existsSync: (file) => Object.hasOwn(files, file), readFileSync: (file) => files[file]};
-  assert.equal(resolveVolcengineApiKey({env: {}, root: '/repo', fsImpl: fakeFs}), 'from-local');
-  delete files['/repo/.env.local'];
-  assert.equal(resolveVolcengineApiKey({env: {}, root: '/repo', fsImpl: fakeFs}), 'from-dotenv');
-  assert.equal(resolveVolcengineApiKey({env: {VIDEO_STUDIO_VOLCENGINE_ENV_FILE: 'custom.env'}, root: '/repo', fsImpl: fakeFs}), 'from-custom');
-  delete files['/repo/.env']; delete files['/repo/custom.env'];
-  assert.equal(resolveVolcengineApiKey({env: {}, root: '/repo', fsImpl: fakeFs}), null);
+  assert.equal(resolveVolcengineApiKey({env: {}, root, fsImpl: fakeFs}), 'from-local');
+  delete files[localPath];
+  assert.equal(resolveVolcengineApiKey({env: {}, root, fsImpl: fakeFs}), 'from-dotenv');
+  assert.equal(resolveVolcengineApiKey({env: {VIDEO_STUDIO_VOLCENGINE_ENV_FILE: 'custom.env'}, root, fsImpl: fakeFs}), 'from-custom');
+  delete files[dotenvPath]; delete files[customPath];
+  assert.equal(resolveVolcengineApiKey({env: {}, root, fsImpl: fakeFs}), null);
 });
