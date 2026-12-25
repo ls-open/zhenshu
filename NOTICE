@@ -1,0 +1,13 @@
+zhenshu
+Copyright 2026 zhenshu contributors
+
+The original source code and documentation in this repository are licensed
+under the Apache License, Version 2.0. See LICENSE.
+
+Concrete video projects, project scripts, project-specific assets, narration,
+derived timelines and rendered films are maintained outside this repository
+and are not covered by the Apache-2.0 grant.
+
+Third-party packages remain under their own licenses. In particular, Remotion
+and related Remotion packages are distributed under the Remotion License.
+See THIRD_PARTY_NOTICES.md.

@@ -1,0 +1,15 @@
+node_modules/
+out/
+# 具体作品在独立项目仓库维护；底座工作区默认不收录作品目录。
+videos/
+# 配音音频不入库，但 durations.json 是时间线的数据源，要入库
+public/audio/*
+!public/audio/*/
+public/audio/*/*
+!public/audio/*/*.json
+*.log
+__pycache__/
+*.pyc
+.DS_Store
+.env*
+!.env.example

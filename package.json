@@ -1,0 +1,46 @@
+{
+  "name": "zhenshu",
+  "version": "1.0.0",
+  "description": "帧述：旁白驱动的本地代码讲解片底座，共享阅读约束、页面内三维、旁白、审片与渲染",
+  "license": "Apache-2.0",
+  "private": true,
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/ls-open/zhenshu.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "studio": "remotion studio src/index.ts",
+    "studio:project": "node scripts/studio.mjs",
+    "new-video": "node scripts/new-video.mjs",
+    "tts": "node scripts/tts.mjs",
+    "tts:force": "node scripts/tts.mjs --force",
+    "plan:sync": "node scripts/sync-shot-plan.mjs",
+    "check": "node scripts/check.mjs",
+    "status": "node scripts/status.mjs",
+    "review": "node scripts/review.mjs",
+    "master": "node scripts/master.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test tests/*.test.*",
+    "render": "node scripts/render.mjs",
+    "render:draft": "node scripts/render.mjs --profile=draft",
+    "render:auto": "node scripts/render.mjs --concurrency=auto",
+    "render:quality": "node scripts/render.mjs --profile=quality"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.551",
+    "pngjs": "7.0.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "remotion": "4.0.551",
+    "three": "0.188.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19",
+    "@types/three": "0.188.0",
+    "typescript": "^7.1.2"
+  }
+}

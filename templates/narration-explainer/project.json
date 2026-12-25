@@ -1,0 +1,8 @@
+{
+  "kind": "__KIND__",
+  "title": "__SLUG__",
+  "entry": "./entry.tsx",
+  "outputs": {
+    "__SLUG__": "__SLUG__"
+  }
+}
