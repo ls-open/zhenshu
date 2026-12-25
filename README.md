@@ -58,6 +58,10 @@ npm run render -- my-topic
 
 正式成片输出到 `out/<中文成片名>.mp4`，草稿输出到 `out/review/`。`out/`、原始 MP3、依赖目录和本地密钥文件都不入库。
 
+有 `shot-plan.json` 的作品可运行 `npm run review -- <slug> --strict`。低分辨率采样用于黑帧、静态段、邻帧跳变和切点指标。命令还会默认输出每个镜头首 / 中 / 尾的全分辨率复核帧到 `out/review/<slug>/inspection-frames/`，并写入 `inspection-manifest.json`。自动报告不判断文字裁切、元素重叠、构图和语义，制作代理需要实际查看这些高清帧。`--keep-frames` 会额外保留低分辨率抽帧。
+
+渲染与审片遇到 Remotion 明确的根组件加载超时时，通用运行层只清理可重建的 production Webpack 缓存并自动重试一次。普通脚本错误、资源失败和人工中断不重试，也不会清理素材、配音或浏览器依赖。
+
 `npm run tts -- <slug>` 按 `script.json` 的 `tts.provider` 选择适配器。目前支持免费 `edge` 与付费 `volcengine`。新增服务商只需增加独立适配器并在注册表登记，不改动逐句合成、重试、时长记录和时间线主流程。配置与密钥规则见 [docs/TTS.md](docs/TTS.md)。
 
 ## 能力边界

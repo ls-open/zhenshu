@@ -2,6 +2,7 @@
 // 一键渲染：预检 → 空间检查 → remotion render → 响度归一 → out/<中文名>.mp4。
 // 用法: node scripts/render.mjs <composition-id> [out.mp4] [--profile=draft|delivery|quality] [--concurrency=N|auto，默认auto] [--gl=angle|swangle|egl|angle-egl|swiftshader|vulkan] [--browser-executable=/path/to/chrome] [--no-master] [--hq]
 // 内存监控默认按总内存自适应；可用 RENDER_SOFT_MEM_MB / RENDER_HARD_MEM_MB / RENDER_WATCH_INTERVAL_MS 覆盖。
+// 仅当 Remotion 明确报告根组件加载超时时，统一清理 production Webpack 缓存并重试一次。
 // 每次渲染结果追加到 out/render-history.jsonl。
 // 项目输出名来自 videos/<slug>/project.json。
 // 例: node scripts/render.mjs <composition-id>
@@ -31,6 +32,12 @@ import {
 } from './lib/resource-monitor.mjs';
 import {discoverWorkspaceProjects, findProjectForComposition, resolveProjectEntryPath, resolveRenderTargets} from './lib/project-meta.mjs';
 import {fingerprintProjectInputs} from './lib/project-status.mjs';
+import {
+  captureChildOutput,
+  clearRemotionBundleCache,
+  resolveRemotionCli,
+  runWithRootTimeoutRecovery,
+} from './lib/remotion-runner.mjs';
 
 const USAGE = '用法: node scripts/render.mjs <composition-id> [out.mp4] [--profile=draft|delivery|quality] [--concurrency=N|auto，默认auto] [--gl=angle|swangle|egl|angle-egl|swiftshader|vulkan] [--browser-executable=/path/to/chrome] [--no-master] [--hq]';
 const VALID_GL_RENDERERS = new Set(['angle', 'swangle', 'egl', 'angle-egl', 'swiftshader', 'vulkan']);
@@ -161,8 +168,10 @@ function runWatchedRemotion(cmd, argv, policy) {
   return new Promise((resolve, reject) => {
     const detached = process.platform !== 'win32';
     let child;
+    let captured;
     try {
-      child = spawn(cmd, argv, {cwd: ROOT, stdio: 'inherit', detached});
+      child = spawn(cmd, argv, {cwd: ROOT, stdio: ['inherit', 'pipe', 'pipe'], detached});
+      captured = captureChildOutput(child);
     } catch (error) {
       error.exitCode = 1;
       reject(error);
@@ -250,6 +259,7 @@ function runWatchedRemotion(cmd, argv, policy) {
       resolve({
         code,
         signal,
+        output: captured.text(),
         killedByWatchdog: watchdogKillRequested,
         interruptedSignal,
         watchdog: monitor?.snapshot() ?? null,
@@ -340,13 +350,12 @@ try {
   // 暂存文件名必须与最终成片名隔离，slug 与 title 相同时也可能同名。
   const renderTarget = stageDir ? path.join(stageDir, 'render-' + path.basename(id) + '.mp4') : raw;
   const masterTarget = stageDir ? path.join(stageDir, 'master-' + path.basename(final)) : raw;
-  const remotionCli = path.join(ROOT, 'node_modules', '@remotion', 'cli', 'remotion-cli.js');
-  if (!fs.existsSync(remotionCli)) throw new Error(`找不到 Remotion CLI: ${remotionCli}`);
+  const remotionCli = resolveRemotionCli(ROOT);
   console.log(`渲染档位: ${profile.profile} | 并发: ${concurrency}${autoConcurrency ? ' (adaptive)' : ' (explicit)'}`);
   console.log(`并发调度: 获得 ${concurrency}/${renderReservation.capacity} 个槽位，此前已占用 ${renderReservation.occupiedBefore} 个`);
   if (args.values.gl) console.log(`OpenGL 渲染器: ${args.values.gl}`);
 
-  const remotionResult = await runWatchedRemotion(process.execPath, [
+  const remotionArgv = [
     remotionCli,
     'render',
     entryRelative,
@@ -357,29 +366,50 @@ try {
     ...(args.values.gl ? [`--gl=${args.values.gl}`] : []),
     ...(args.values['browser-executable'] ? [`--browser-executable=${args.values['browser-executable']}`] : []),
     ...renderProfileToArgs(profile),
-  ], memoryPolicy);
-  renderMonitorSnapshot = remotionResult.watchdog;
-
-  if (remotionResult.killedByWatchdog) {
-    const minMemory = renderMonitorSnapshot?.availableMemoryMinBytes ?? null;
-    const error = new Error(
-      `Remotion 渲染因可用内存低于硬阈值被终止` +
-      `（最低可用 ${formatMemoryBytes(minMemory)}，硬阈值 ${formatMemoryBytes(memoryPolicy.hardBytes)}）`,
-    );
-    error.exitCode = processExitCode(remotionResult);
-    error.renderStatus = 'killed';
-    throw error;
-  }
-  if (remotionResult.interruptedSignal) {
-    const error = new Error(`收到 ${remotionResult.interruptedSignal}，已终止 Remotion 渲染进程组`);
-    error.exitCode = exitCodeFromSignal(remotionResult.interruptedSignal);
-    throw error;
-  }
-  if (remotionResult.code !== 0) {
-    const exitCode = processExitCode(remotionResult);
-    const detail = remotionResult.signal ? `信号 ${remotionResult.signal}` : `退出码 ${remotionResult.code ?? 'unknown'}`;
-    const error = new Error(`remotion ${detail}`);
-    error.exitCode = exitCode;
+  ];
+  try {
+    await runWithRootTimeoutRecovery(async (attempt) => {
+      if (attempt > 1 && stageDir) {
+        fs.rmSync(stageDir, {recursive: true, force: true});
+        fs.mkdirSync(stageDir, {recursive: true});
+      }
+      const result = await runWatchedRemotion(process.execPath, remotionArgv, memoryPolicy);
+      renderMonitorSnapshot = result.watchdog;
+      return result;
+    }, {
+      clearCache: () => clearRemotionBundleCache(ROOT),
+      onRecover: () => {
+        console.warn('警告: 检测到 Remotion 根组件加载超时，已清理 production Webpack 缓存并重试一次');
+      },
+    });
+  } catch (error) {
+    const result = error?.result;
+    if (result?.watchdog) renderMonitorSnapshot = result.watchdog;
+    if (error?.recoveryReason === 'cache-clear-failed') throw error;
+    if (result?.killedByWatchdog) {
+      const minMemory = renderMonitorSnapshot?.availableMemoryMinBytes ?? null;
+      const killed = new Error(
+        `Remotion 渲染因可用内存低于硬阈值被终止` +
+        `（最低可用 ${formatMemoryBytes(minMemory)}，硬阈值 ${formatMemoryBytes(memoryPolicy.hardBytes)}）`,
+      );
+      killed.exitCode = processExitCode(result);
+      killed.renderStatus = 'killed';
+      throw killed;
+    }
+    if (result?.interruptedSignal) {
+      const interrupted = new Error(`收到 ${result.interruptedSignal}，已终止 Remotion 渲染进程组`);
+      interrupted.exitCode = exitCodeFromSignal(result.interruptedSignal);
+      throw interrupted;
+    }
+    if (result && (result.signal || result.code !== 0)) {
+      const detail = result.signal ? `信号 ${result.signal}` : `退出码 ${result.code ?? 'unknown'}`;
+      let recovery = '';
+      if (error?.recoveryReason === 'root-timeout-after-retry') recovery = '（清理 production Webpack 缓存并重试一次后仍发生根组件加载超时）';
+      else if (error?.recoveryReason === 'cache-missing') recovery = '（根组件加载超时，但没有可清理的 production Webpack 缓存）';
+      const failed = new Error(`remotion ${detail}${recovery}`);
+      failed.exitCode = processExitCode(result);
+      throw failed;
+    }
     throw error;
   }
 

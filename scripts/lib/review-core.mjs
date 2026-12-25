@@ -376,6 +376,7 @@ export function analyzeShotPlan(plan, {frameStats, frameDiffs}, meta = {}) {
       sampledFrames: sampled.frames.length,
       contactSheetPath: meta.contactSheetPath ?? null,
       framesDir: meta.framesDir ?? null,
+      inspection: meta.inspection ?? null,
     },
     contactSheet: {
       columns: SHEET_COLUMNS,
@@ -401,6 +402,12 @@ export function formatReviewSummary(report) {
   lines.push(`审片报告 ${report.composition} · ${report.title}`);
   lines.push(`${report.summary.shots} 个镜头 · ${report.review.sampledFrames} 个采样帧 · scale ${report.review.scale}`);
   if (report.review.contactSheetPath) lines.push(`联系表: ${report.review.contactSheetPath}`);
+  const inspection = report.review.inspection;
+  if (inspection?.framesDir) {
+    const resolution = inspection.resolution ? `，${inspection.resolution.width}×${inspection.resolution.height}` : '';
+    lines.push(`高清复核帧: ${inspection.framesDir}（每镜首 / 中 / 尾${resolution}）`);
+    lines.push('复核提示: 自动指标只查黑帧、静态、邻帧跳变与切点，请实际查看高清帧检查文字裁切、重叠、构图与语义');
+  }
   for (const shot of report.shots) {
     const motion = shot.metrics.adjacentMotion.meanAbs;
     lines.push(

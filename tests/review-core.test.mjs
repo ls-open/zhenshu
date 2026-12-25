@@ -146,3 +146,24 @@ test('review report: 黑帧成为警告，整镜无变化成为提示', () => {
   assert.equal(report.summary.hints, 2);
   assert.equal(report.summary.passed, false);
 });
+
+test('review report: 保留高清复核清单，并提示自动指标不替代实际看画面', () => {
+  const plan = makePlan();
+  const inspection = {
+    fullResolution: true,
+    framesDir: 'out/review/demo/inspection-frames',
+    manifestPath: 'out/review/demo/inspection-manifest.json',
+    resolution: {width: 1920, height: 1080},
+    frames: [
+      {shotId: 'first', role: 'start', frame: 0, file: 'out/review/demo/inspection-frames/shot-01-start.png'},
+      {shotId: 'first', role: 'mid', frame: 9, file: 'out/review/demo/inspection-frames/shot-01-mid.png'},
+      {shotId: 'first', role: 'end', frame: 19, file: 'out/review/demo/inspection-frames/shot-01-end.png'},
+    ],
+  };
+  const report = analyzeShotPlan(plan, makeMetrics(plan), {inspection});
+  assert.deepEqual(report.review.inspection, inspection);
+  assert.deepEqual(report.review.inspection.frames.map((item) => item.role), ['start', 'mid', 'end']);
+  const summary = formatReviewSummary(report);
+  assert.match(summary, /高清复核帧: out\/review\/demo\/inspection-frames/);
+  assert.match(summary, /请实际查看高清帧检查文字裁切、重叠、构图与语义/);
+});
